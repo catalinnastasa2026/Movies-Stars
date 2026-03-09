@@ -1,33 +1,32 @@
 // src/App.jsx
 import { useState, useEffect } from "react";
-import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"; // ← schimbat aici
+import Navbar from "./components/Navbar";
+import Footer from "./components/Footer";
+import MovieItem from "./components/MovieItem";
+import FilterButtons from "./components/FilterButtons";
+import TopFiveMovies from "./components/TopFiveMovies";
+import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { format, differenceInDays } from "date-fns";           // npm i date-fns
-// import { CalendarDays, Briefcase, User, Folder } from "lucide-react"; // opțional icons
 
 export default function App() {
-  const [task, setTask] = useState("");
-  const [deadline, setDeadline] = useState(""); // YYYY-MM-DD
-  const [category, setCategory] = useState("Personal");
-  const [priority, setPriority] = useState("Low");
-  const [tasks, setTasks] = useState(() => {
-    const saved = localStorage.getItem("tasks");
+  const [movies, setMovies] = useState(() => {
+    const saved = localStorage.getItem("movies");
     return saved ? JSON.parse(saved) : [];
   });
-
+  const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState("Low");
   const [filter, setFilter] = useState("All");
-  const [categoryFilter, setCategoryFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem("tasks", JSON.stringify(tasks));
-  }, [tasks]);
+    localStorage.setItem("movies", JSON.stringify(movies));
+  }, [movies]);
 
   useEffect(() => {
-    const saved = localStorage.getItem("theme");
-    setDarkMode(saved === "dark");
+    const savedTheme = localStorage.getItem("theme");
+    if (savedTheme === "dark") setDarkMode(true);
   }, []);
 
   useEffect(() => {
@@ -40,226 +39,147 @@ export default function App() {
     }
   }, [darkMode]);
 
-  const addTask = () => {
-    if (!task.trim()) return;
-    setTasks([
-      ...tasks,
-      {
-        id: Date.now(),               // id stabil pentru drag&drop
-        text: task,
-        completed: false,
-        priority,
-        category,
-        deadline: deadline || null,
-      },
+  const addMovie = () => {
+    if (!title) return;
+    setMovies([
+      ...movies,
+      { title, watched: false, priority, rating: 0, genre: "Comedy" },
     ]);
-    setTask("");
-    setDeadline("");
-    setCategory("Personal");
+    setTitle("");
     setPriority("Low");
-    toast.success("Task adăugat! 🚀");
   };
 
-  const deleteTask = (id) => {
-    setTasks(tasks.filter((t) => t.id !== id));
-    toast.info("Task șters 🗑️");
+  const deleteMovie = (index) => {
+    setMovies(movies.filter((_, i) => i !== index));
   };
 
-  const toggleTask = (id) => {
-    setTasks(
-      tasks.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              completed: !t.completed,
-            }
-          : t
-      )
-    );
-    const found = tasks.find((t) => t.id === id);
-    if (found && !found.completed) {
-      toast.success(`Felicitări! „${found.text}” terminat 🎉`);
-    }
-  };
-
-  const editTask = (id, newText) => {
-    setTasks(
-      tasks.map((t) => (t.id === id ? { ...t, text: newText } : t))
+  const toggleWatched = (index) => {
+    setMovies(
+      movies.map((m, i) => {
+        if (i === index) {
+          if (!m.watched) toast.success(`Ai vizionat: "${m.title}" ✅`);
+          return { ...m, watched: !m.watched };
+        }
+        return m;
+      })
     );
   };
 
-  // Filtrare & căutare
-  let visibleTasks = tasks
-    .filter((t) => {
-      if (filter === "Active") return !t.completed;
-      if (filter === "Completed") return t.completed;
+  const editMovie = (index, newTitle) => {
+    const updated = [...movies];
+    updated[index].title = newTitle;
+    setMovies(updated);
+  };
+
+  const updateRating = (index, rating) => {
+    const updated = [...movies];
+    updated[index].rating = rating;
+    setMovies(updated);
+  };
+
+  const updateGenre = (index, genre) => {
+    const updated = [...movies];
+    updated[index].genre = genre;
+    setMovies(updated);
+  };
+
+  const filteredMovies = movies
+    .filter((m) => {
+      if (filter === "Watched") return m.watched;
+      if (filter === "Unwatched") return !m.watched;
       return true;
     })
-    .filter((t) =>
-      t.text.toLowerCase().includes(search.toLowerCase())
-    )
-    .filter((t) => categoryFilter === "All" || t.category === categoryFilter);
+    .filter((m) => m.title.toLowerCase().includes(search.toLowerCase()));
 
-  // Sortare: priority → apoi după deadline (urgent first)
-  visibleTasks = visibleTasks.sort((a, b) => {
-    const prioOrder = { High: 0, Medium: 1, Low: 2 };
-    const prioDiff = prioOrder[a.priority] - prioOrder[b.priority];
-    if (prioDiff !== 0) return prioDiff;
-
-    // Deadline mai apropiat → mai sus
-    if (!a.deadline) return 1;
-    if (!b.deadline) return -1;
-    return new Date(a.deadline) - new Date(b.deadline);
+  const sortedMovies = filteredMovies.sort((a, b) => {
+    const order = { High: 1, Medium: 2, Low: 3 };
+    return order[a.priority] - order[b.priority];
   });
 
-  const stats = {
-    total: tasks.length,
-    active: tasks.filter((t) => !t.completed).length,
-    completed: tasks.filter((t) => t.completed).length,
-  };
-
-  const onDragEnd = (result) => {
+  const handleDragEnd = (result) => {
     if (!result.destination) return;
-    const items = Array.from(tasks);
-    const [moved] = items.splice(result.source.index, 1);
-    items.splice(result.destination.index, 0, moved);
-    setTasks(items);
+    const items = Array.from(movies);
+    const [reordered] = items.splice(result.source.index, 1);
+    items.splice(result.destination.index, 0, reordered);
+    setMovies(items);
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-950 dark:to-gray-900 text-gray-900 dark:text-gray-100 transition-colors">
-      {/* Navbar */}
-      <nav className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-6 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-            Todo PRO
-          </h1>
-          <button
-            onClick={() => setDarkMode(!darkMode)}
-            className="px-4 py-2 rounded-full bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 transition"
+    <div className="min-h-screen flex flex-col bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+      <Navbar title="Movie Watchlist PRO">
+        <button
+          onClick={() => setDarkMode(!darkMode)}
+          className="px-3 py-1 rounded bg-blue-500 text-white hover:bg-blue-600"
+        >
+          {darkMode ? "Light Mode" : "Dark Mode"}
+        </button>
+      </Navbar>
+
+      <main className="flex-1 p-6 max-w-xl mx-auto w-full">
+        <h1 className="text-3xl font-bold mb-2">Movie Watchlist PRO</h1>
+
+        {/* Top 5 Filme */}
+        <TopFiveMovies movies={movies} />
+
+        {/* Search */}
+        <input
+          type="text"
+          placeholder="Caută film..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full p-2 mb-4 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+        />
+
+        {/* Add Movie */}
+        <div className="flex mb-4">
+          <input
+            type="text"
+            placeholder="Adaugă un film..."
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") addMovie(); }}
+            className="p-2 border rounded mr-2 flex-1 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+          />
+          <select
+            value={priority}
+            onChange={(e) => setPriority(e.target.value)}
+            className="border p-1 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 mr-2"
           >
-            {darkMode ? "☀️ Light" : "🌙 Dark"}
+            <option value="Low">Low</option>
+            <option value="Medium">Medium</option>
+            <option value="High">High</option>
+          </select>
+          <button
+            onClick={addMovie}
+            className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+          >
+            Adaugă
           </button>
         </div>
-      </nav>
 
-      <main className="max-w-3xl mx-auto px-6 py-10">
-        {/* Stats cards */}
-        <div className="grid grid-cols-3 gap-4 mb-8">
-          <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm text-center">
-            <p className="text-sm text-gray-500 dark:text-gray-400">Total</p>
-            <p className="text-2xl font-bold">{stats.total}</p>
-          </div>
-          <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm text-center">
-            <p className="text-sm text-gray-500 dark:text-gray-400">Active</p>
-            <p className="text-2xl font-bold text-blue-600">{stats.active}</p>
-          </div>
-          <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm text-center">
-            <p className="text-sm text-gray-500 dark:text-gray-400">Gata</p>
-            <p className="text-2xl font-bold text-green-600">{stats.completed}</p>
-          </div>
-        </div>
+        {/* Filter Buttons */}
+        <FilterButtons filter={filter} setFilter={setFilter} />
 
-        {/* Add task form */}
-        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-md mb-8">
-          <div className="flex flex-col sm:flex-row gap-3">
-            <input
-              value={task}
-              onChange={(e) => setTask(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addTask()}
-              placeholder="Ce trebuie făcut azi?..."
-              className="flex-1 p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-transparent focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            <input
-              type="date"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-transparent"
-            />
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-transparent"
-            >
-              <option value="Personal">Personal</option>
-              <option value="Work">Muncă</option>
-              <option value="Other">Altele</option>
-            </select>
-            <select
-              value={priority}
-              onChange={(e) => setPriority(e.target.value)}
-              className="p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-transparent"
-            >
-              <option value="Low">Low</option>
-              <option value="Medium">Medium</option>
-              <option value="High">High</option>
-            </select>
-            <button
-              onClick={addTask}
-              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition"
-            >
-              Adaugă
-            </button>
-          </div>
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-wrap gap-3 mb-6">
-          {["All", "Active", "Completed"].map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-4 py-2 rounded-full text-sm font-medium transition ${
-                filter === f
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-200 dark:bg-gray-700 hover:bg-gray-300"
-              }`}
-            >
-              {f}
-            </button>
-          ))}
-
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-4 py-2 rounded-full bg-gray-200 dark:bg-gray-700 text-sm"
-          >
-            <option value="All">Toate categoriile</option>
-            <option value="Personal">Personal</option>
-            <option value="Work">Muncă</option>
-            <option value="Other">Altele</option>
-          </select>
-
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Caută..."
-            className="px-4 py-2 rounded-full bg-gray-200 dark:bg-gray-700 text-sm flex-1 min-w-[180px]"
-          />
-        </div>
-
-        {/* Task list */}
-        <DragDropContext onDragEnd={onDragEnd}>
-          <Droppable droppableId="tasks">
+        {/* Drag & Drop */}
+        <DragDropContext onDragEnd={handleDragEnd}>
+          <Droppable droppableId="movies">
             {(provided) => (
-              <ul
-                {...provided.droppableProps}
-                ref={provided.innerRef}
-                className="space-y-3"
-              >
-                {visibleTasks.map((t, idx) => (
-                  <Draggable key={t.id} draggableId={String(t.id)} index={idx}>
+              <ul {...provided.droppableProps} ref={provided.innerRef}>
+                {sortedMovies.map((m, index) => (
+                  <Draggable key={index} draggableId={String(index)} index={index}>
                     {(provided) => (
                       <li
                         ref={provided.innerRef}
                         {...provided.draggableProps}
                         {...provided.dragHandleProps}
                       >
-                        <TaskItem
-                          task={t}
-                          toggle={() => toggleTask(t.id)}
-                          remove={() => deleteTask(t.id)}
-                          edit={(newText) => editTask(t.id, newText)}
+                        <MovieItem
+                          movie={m}
+                          toggleWatched={() => toggleWatched(index)}
+                          remove={() => deleteMovie(index)}
+                          edit={(newTitle) => editMovie(index, newTitle)}
+                          updateRating={(rating) => updateRating(index, rating)}
+                          updateGenre={(genre) => updateGenre(index, genre)}
                         />
                       </li>
                     )}
@@ -270,15 +190,11 @@ export default function App() {
             )}
           </Droppable>
         </DragDropContext>
-
-        {visibleTasks.length === 0 && (
-          <p className="text-center text-gray-400 mt-12">
-            Niciun task aici... adaugă ceva! ✨
-          </p>
-        )}
       </main>
 
-      <ToastContainer position="bottom-right" theme={darkMode ? "dark" : "light"} />
+      <Footer year={2026} />
+
+      <ToastContainer position="top-right" autoClose={2000} />
     </div>
   );
 }
